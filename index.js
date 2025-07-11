@@ -30,11 +30,11 @@ async function run() {
     const addTask = db.collection('addTask')
     const submitetedTask = db.collection('submitetedTask')
 
-    app.get('/coin-roll/:email',async(req,res)=>{
+    app.get('/coin-role/:email',async(req,res)=>{
       const email = req.params.email;
       const query = {email: email}
       const result = await userData.findOne(query)
-      res.send({roll: result.roll, coin: result.coin, user:result.name})
+      res.send({role: result.role, coin: result.coin, user:result.name})
     })
     
     app.get('/my-task/:email',async(req,res)=>{
@@ -58,16 +58,22 @@ async function run() {
     })
 
 
-    app.get('/task-to-review/:email', async(req,res)=> {
-      const {email} = req.params;
+    app.get('/task-to-review', async(req,res)=> {
+      const {email, role, status} = req.query;
       console.log(email);
-      if(!email){
-        return res.status(400).send({ error: "Email query is required" });
+
+     if (!email || !role || !status) {
+    return res.status(400).send({ error: "Email, role, and status are required" });
+  }
+      const field = role === "worker"? "worker_email": "buyer_email"
+      const query = {
+        [field] : email,
+        status: status
       }
-      const query = {buyer_email: email, status: "pending"}
       const result = await submitetedTask.find(query).toArray()
       res.send(result)
     })
+    
 
 
     app.post('/user-data',async(req,res)=>{
