@@ -73,6 +73,13 @@ async function run() {
       const result = await submitetedTask.find(query).toArray()
       res.send(result)
     })
+
+
+    app.get('/admin-overview',async(req,res)=>{
+      const totalWorker = await userData.countDocuments({role: "Worker"})
+      const totalBuyer = await userData.countDocuments({role: "Buyer"})
+      res.send({totalBuyer, totalWorker})
+    })
     
 
 
