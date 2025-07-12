@@ -33,7 +33,7 @@ async function run() {
         const topWorkers = await userData
           .aggregate([
             {
-              $match: { role: "worker" },
+              $match: { role: "Worker" },
             },
             {
               $sort: { coins: -1 },
@@ -58,7 +58,7 @@ async function run() {
       const email = req.params.email;
       const query = { email: email };
       const result = await userData.findOne(query);
-      res.send({ role: result.role, coin: result.coin, user: result.name });
+      res.send({ role: result.role, coin: result.coin, user: result.name, img:result.image});
     });
 
     app.get("/my-task/:email", async (req, res) => {
@@ -78,6 +78,12 @@ async function run() {
       const result = await addTask.findOne({ _id: new ObjectId(id) });
       res.send(result);
     });
+
+    app.get('/user-details/:email',async(req,res)=>{
+      const {email} = req.params
+      const result = await userData.findOne({email: email})
+      res.send(result)
+    })
 
     app.get("/task-to-review", async (req, res) => {
       const { email, role, status } = req.query;
@@ -163,11 +169,18 @@ async function run() {
 
     app.patch("/update-submission-status/:id", async (req, res) => {
       const { id } = req.params;
+      const query = { _id: new ObjectId(id) };
       const status = req.body.status;
-      const result = await submitetedTask.updateOne(
-        { _id: new ObjectId(id) },
-        { $set: { status: status } }
+      const result = await submitetedTask.updateOne(query, { $set: { status: status } }
       );
+      if(result.acknowledged){
+        const {worker_email, payable_amount} = await submitetedTask.findOne(query)
+        const updateDoc = {
+          $inc:{coin: payable_amount}
+        }
+        const updateWorkerCoin = await userData.updateOne({email:worker_email},)
+        console.log("worker email er jonno abedon",worker_email);
+      }
       res.send(result);
     });
 
