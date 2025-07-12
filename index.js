@@ -66,6 +66,14 @@ async function run() {
       res.send({ role: result?.role, coin: result?.coin, user: result?.name, img:result?.image});
     });
 
+
+
+    app.get("/payment-history/:email", async (req, res) => {
+  const email = req.params.email;
+  const result = await paymentCollection.find({ email }).sort({ date: -1 }).toArray();
+  res.send(result);
+});
+
     app.get("/my-task/:email", async (req, res) => {
       const email = req.params.email;
       const query = { buyer: email };
