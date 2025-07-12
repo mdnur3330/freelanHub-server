@@ -6,8 +6,12 @@ const PORT = 4000;
 
 app.use(cors());
 app.use(express.json());
+require('dotenv').config();
+
 
 const uri = "mongodb://127.0.0.1:27017";
+    // Stripe Setup
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
@@ -27,6 +31,7 @@ async function run() {
     const userData = db.collection("userData");
     const addTask = db.collection("addTask");
     const submitetedTask = db.collection("submitetedTask");
+    const paymentCollection = db.collection("payments");
 
     app.get("/top-workers", async (req, res) => {
       try {
@@ -58,7 +63,7 @@ async function run() {
       const email = req.params.email;
       const query = { email: email };
       const result = await userData.findOne(query);
-      res.send({ role: result.role, coin: result.coin, user: result.name, img:result.image});
+      res.send({ role: result?.role, coin: result?.coin, user: result?.name, img:result?.image});
     });
 
     app.get("/my-task/:email", async (req, res) => {
@@ -151,7 +156,37 @@ async function run() {
       }
     });
 
-    app.put("/update-task/:id", async (req, res) => {
+
+// Create Payment Intent
+app.post("/create-payment-intent", async (req, res) => {
+  const { price } = req.body;
+
+  const paymentIntent = await stripe.paymentIntents.create({
+    amount: price * 100, // cents
+    currency: "usd",
+    payment_method_types: ["card"],
+  });
+
+  res.send({ clientSecret: paymentIntent.client_secret });
+});
+
+// Save Payment + Update Coin
+app.post("/payment-success", async (req, res) => {
+  const { email, coins, transactionId, price } = req.body;
+
+  const result = await paymentCollection.insertOne(req.body);
+
+  await userData.updateOne(
+    { email },
+    { $inc: { coin: coins } }
+  );
+
+  res.send({ success: true });
+});
+
+
+
+app.put("/update-task/:id", async (req, res) => {
       const updateFild = req.body;
       const updateDoc = {
         $set: {
@@ -166,6 +201,8 @@ async function run() {
       );
       res.send(result);
     });
+
+
 
     app.patch("/update-submission-status/:id", async (req, res) => {
       const { id } = req.params;
