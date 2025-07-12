@@ -1,15 +1,13 @@
-const express = require('express')
-const app =  express()
-const cors = require('cors')
-const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
-const PORT = 4000
+const express = require("express");
+const app = express();
+const cors = require("cors");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+const PORT = 4000;
 
-app.use(cors())
-app.use(express.json())
+app.use(cors());
+app.use(express.json());
 
 const uri = "mongodb://127.0.0.1:27017";
-
-
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
@@ -17,7 +15,7 @@ const client = new MongoClient(uri, {
     version: ServerApiVersion.v1,
     strict: true,
     deprecationErrors: true,
-  }
+  },
 });
 
 async function run() {
@@ -25,173 +23,207 @@ async function run() {
     // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
 
-    const db = client.db('TaskBazaar')
-    const userData = db.collection('userData')
-    const addTask = db.collection('addTask')
-    const submitetedTask = db.collection('submitetedTask')
+    const db = client.db("TaskBazaar");
+    const userData = db.collection("userData");
+    const addTask = db.collection("addTask");
+    const submitetedTask = db.collection("submitetedTask");
 
-    app.get('/coin-role/:email',async(req,res)=>{
-      const email = req.params.email;
-      const query = {email: email}
-      const result = await userData.findOne(query)
-      res.send({role: result.role, coin: result.coin, user:result.name})
-    })
+    app.get("/top-workers", async (req, res) => {
+      try {
+        const topWorkers = await userData
+          .aggregate([
+            {
+              $match: { role: "worker" },
+            },
+            {
+              $sort: { coins: -1 },
+            },
+            {
+              $limit: 6,
+            },
+          ])
+          .toArray();
+
+        res.send(topWorkers);
+      } catch (error) {
+        console.error("Error in /top-workers route:", error);
+        res.status(500).send({ message: "Server error", error });
+      }
+    });
+
+
     
-    app.get('/my-task/:email',async(req,res)=>{
+
+    app.get("/coin-role/:email", async (req, res) => {
       const email = req.params.email;
-      const  query = {buyer: email}
-      const result = await addTask.find(query).toArray()
-      res.send(result)
-    })
+      const query = { email: email };
+      const result = await userData.findOne(query);
+      res.send({ role: result.role, coin: result.coin, user: result.name });
+    });
 
+    app.get("/my-task/:email", async (req, res) => {
+      const email = req.params.email;
+      const query = { buyer: email };
+      const result = await addTask.find(query).toArray();
+      res.send(result);
+    });
 
-    app.get('/task-list-worker',async(req,res)=>{
-      const result = await addTask.find({worker: {$gt:0}}).toArray()
-      res.send(result)
-    })
+    app.get("/task-list-worker", async (req, res) => {
+      const result = await addTask.find({ worker: { $gt: 0 } }).toArray();
+      res.send(result);
+    });
 
+    app.get("/task-datails/:id", async (req, res) => {
+      const { id } = req.params;
+      const result = await addTask.findOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
 
-    app.get('/task-datails/:id',async(req,res)=>{
-      const {id} = req.params;
-      const result = await addTask.findOne({_id: new ObjectId(id)})
-      res.send(result)
-    })
-
-
-    app.get('/task-to-review', async(req,res)=> {
-      const {email, role, status} = req.query;
+    app.get("/task-to-review", async (req, res) => {
+      const { email, role, status } = req.query;
       console.log(email);
 
-     if (!email || !role || !status) {
-    return res.status(400).send({ error: "Email, role, and status are required" });
-  }
-      const field = role === "worker"? "worker_email": "buyer_email"
+      if (!email || !role || !status) {
+        return res
+          .status(400)
+          .send({ error: "Email, role, and status are required" });
+      }
+      const field = role === "worker" ? "worker_email" : "buyer_email";
       const query = {
-        [field] : email,
-        status: status
-      }
-      const result = await submitetedTask.find(query).toArray()
-      res.send(result)
-    })
+        [field]: email,
+        status: status,
+      };
+      const result = await submitetedTask.find(query).toArray();
+      res.send(result);
+    });
 
+    app.get("/admin-overview", async (req, res) => {
+      const totalWorker = await userData.countDocuments({ role: "Worker" });
+      const totalBuyer = await userData.countDocuments({ role: "Buyer" });
+      res.send({ totalBuyer, totalWorker });
+    });
 
-    app.get('/admin-overview',async(req,res)=>{
-      const totalWorker = await userData.countDocuments({role: "Worker"})
-      const totalBuyer = await userData.countDocuments({role: "Buyer"})
-      res.send({totalBuyer, totalWorker})
-    })
-    
-
-
-    app.post('/user-data',async(req,res)=>{
+    app.post("/user-data", async (req, res) => {
       const user = req.body;
-      const result = await userData.insertOne(user)
-      res.send(result)
-    })
+      const result = await userData.insertOne(user);
+      res.send(result);
+    });
 
-    app.post('/submiteted-task',async(req,res)=>{
+    app.post("/submiteted-task", async (req, res) => {
       const task = req.body;
-      const insertResult = await submitetedTask.insertOne(task)
-      if(insertResult.acknowledged){
-        const id = req.body.taskId
-        const updateResult = await addTask.updateOne({_id: new ObjectId(id)}, {$inc:{worker: -1}})
+      const insertResult = await submitetedTask.insertOne(task);
+      if (insertResult.acknowledged) {
+        const id = req.body.taskId;
+        const updateResult = await addTask.updateOne(
+          { _id: new ObjectId(id) },
+          { $inc: { worker: -1 } }
+        );
         return res.send({
-        insertedId: insertResult.insertedId,
-        updatedCount: updateResult.modifiedCount
-      });
+          insertedId: insertResult.insertedId,
+          updatedCount: updateResult.modifiedCount,
+        });
       } else {
-      return res.status(500).send({ error: "Insert failed" });
-    }
-    })
-
-
-
-    
-    
-
-    app.post('/add-task',async(req, res)=>{
-      const data = req.body;
-      const {buyer , total} = req.body;
-      const result = await addTask.insertOne(data)
-      if(result.acknowledged){
-        const query = {email: buyer}
-        const updateDoc ={
-          $inc:{coin: -total}
-        }
-
-        const result = await userData.updateOne(query, updateDoc)
-      return res.send({
-        message: 'update coin',
-        added: 'new job added'
-      })
+        return res.status(500).send({ error: "Insert failed" });
       }
-      
-    })
+    });
 
+    app.post("/add-task", async (req, res) => {
+      const data = req.body;
+      const { buyer, total } = req.body;
+      const result = await addTask.insertOne(data);
+      if (result.acknowledged) {
+        const query = { email: buyer };
+        const updateDoc = {
+          $inc: { coin: -total },
+        };
 
+        const result = await userData.updateOne(query, updateDoc);
+        return res.send({
+          message: "update coin",
+          added: "new job added",
+        });
+      }
+    });
 
-    app.put('/update-task/:id', async(req,res)=>{
-      const updateFild = req.body
-      const updateDoc ={
-        $set:{
+    app.put("/update-task/:id", async (req, res) => {
+      const updateFild = req.body;
+      const updateDoc = {
+        $set: {
           task_title: updateFild.task_title,
           task_detail: updateFild.task_detail,
-          submission_info: updateFild.submission_info
-        }
-      }
-      const result = await addTask.updateOne({_id: new ObjectId(req.params.id)},updateDoc)
-      res.send(result)
-    })
+          submission_info: updateFild.submission_info,
+        },
+      };
+      const result = await addTask.updateOne(
+        { _id: new ObjectId(req.params.id) },
+        updateDoc
+      );
+      res.send(result);
+    });
 
-
-    app.patch('/update-submission-status/:id',async(req, res)=>{
-      const {id} = req.params;
+    app.patch("/update-submission-status/:id", async (req, res) => {
+      const { id } = req.params;
       const status = req.body.status;
-      const result = await submitetedTask.updateOne({_id: new ObjectId(id)},{$set:{status: status}})
-      res.send(result)
-    })
+      const result = await submitetedTask.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status: status } }
+      );
+      res.send(result);
+    });
 
-
-    app.delete('/submission-reject/:id',async(req, res)=>{
-      const {id} = req.params;
-      const submissionTask = await submitetedTask.findOne({_id: new ObjectId(id)})
+    app.delete("/submission-reject/:id", async (req, res) => {
+      const { id } = req.params;
+      const submissionTask = await submitetedTask.findOne({
+        _id: new ObjectId(id),
+      });
       console.log(submissionTask);
-     
-        if (!submissionTask) {
-    return res.status(400).send({ error: "taskId is required in request body" });
-  }
-   const taskId = submissionTask?.taskId;
-      const resultWorker = await addTask.updateOne({_id: new ObjectId(taskId)},{$inc:{worker: 1}})
 
-      const rejectWorker = await submitetedTask.deleteOne({_id: new ObjectId(id)})
-      res.send({update: resultWorker, delete: rejectWorker})
-    })
+      if (!submissionTask) {
+        return res
+          .status(400)
+          .send({ error: "taskId is required in request body" });
+      }
+      const taskId = submissionTask?.taskId;
+      const resultWorker = await addTask.updateOne(
+        { _id: new ObjectId(taskId) },
+        { $inc: { worker: 1 } }
+      );
 
+      const rejectWorker = await submitetedTask.deleteOne({
+        _id: new ObjectId(id),
+      });
+      res.send({ update: resultWorker, delete: rejectWorker });
+    });
 
-    app.delete('/delete-task/:id',async(req,res)=>{
+    app.delete("/delete-task/:id", async (req, res) => {
       const id = req.params.id;
-      const task = await addTask.findOne({_id: new ObjectId(id)})
-      
-      if(!task){
-       return res.status(404).send({message: 'task is not found'})
+      const task = await addTask.findOne({ _id: new ObjectId(id) });
+
+      if (!task) {
+        return res.status(404).send({ message: "task is not found" });
       }
 
-      const {amount , worker, buyer} = task;
+      const { amount, worker, buyer } = task;
       const multiply = amount * worker;
 
       // Update coin of buyer
-      const updateResult = await userData.updateOne({email: buyer},{$inc: {coin: multiply}})
+      const updateResult = await userData.updateOne(
+        { email: buyer },
+        { $inc: { coin: multiply } }
+      );
 
-      const deleteResult = await addTask.deleteOne({ _id: new ObjectId(id) })
+      const deleteResult = await addTask.deleteOne({ _id: new ObjectId(id) });
 
       res.send({
-      success: true,
-      updated: updateResult.modifiedCount > 0,
-      deleted: deleteResult.deletedCount > 0
+        success: true,
+        updated: updateResult.modifiedCount > 0,
+        deleted: deleteResult.deletedCount > 0,
+      });
     });
-  })
     await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    console.log(
+      "Pinged your deployment. You successfully connected to MongoDB!"
+    );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
@@ -199,11 +231,10 @@ async function run() {
 }
 run().catch(console.dir);
 
+app.get("/", (req, res) => {
+  res.send("TaskBazaar server site is conected");
+});
 
-app.get('/',(req,res)=>{
-    res.send('TaskBazaar server site is conected')
-})
-
-app.listen(PORT,(req,res)=>{
-    console.log('TaskBazaar server is runnig');
-})
+app.listen(PORT, (req, res) => {
+  console.log("TaskBazaar server is runnig");
+});
