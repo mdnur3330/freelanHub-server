@@ -33,6 +33,12 @@ async function run() {
     const paymentCollection = db.collection("payments");
     const withdrawCollection = db.collection("withdraw");
 
+
+    app.get('/get-all-user',async(req,res)=>{
+      const result = await userData.find().toArray()
+      res.send(result)
+    })
+
     app.get("/top-workers", async (req, res) => {
       try {
         const topWorkers = await userData
@@ -288,6 +294,14 @@ async function run() {
       });
       res.send({ update: resultWorker, delete: rejectWorker });
     });
+
+
+
+    app.delete('/delete-user/:id',async(req,res)=>{
+        const {id} = req.params;
+        const result = await userData.deleteOne({_id: new ObjectId(id)})
+        console.log(result);
+    })
 
     app.delete("/delete-task/:id", async (req, res) => {
       const id = req.params.id;
