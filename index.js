@@ -225,6 +225,24 @@ async function run() {
       res.send(result);
     });
 
+
+    app.patch('/withdraw-status/:id',async(req,res)=>{
+      const {id} = req.params;
+      const {status,email, coin, amount} = req.body
+      console.log(id);
+      const query = {_id: new ObjectId(id)}
+      const result = await withdrawCollection.updateOne(query,{$set:{status: status}})
+      
+      if(result.modifiedCount > 0){
+        const query = {email: email}
+        const updateDoc = {
+          $inc:{coin: - coin, wallet: amount } 
+        }
+        const result = await userData.updateOne(query, updateDoc)
+        res.send(result)
+      }
+    })
+
     app.patch("/update-submission-status/:id", async (req, res) => {
       const { id } = req.params;
       const query = { _id: new ObjectId(id) };
