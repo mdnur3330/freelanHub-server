@@ -1,17 +1,22 @@
+require("dotenv").config();
 const express = require("express");
 const app = express();
+
 const cors = require("cors");
+const admin = require("firebase-admin");
+
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const PORT = 4000;
 
 app.use(cors());
 app.use(express.json());
-require("dotenv").config();
+
 
 const uri = "mongodb://127.0.0.1:27017";
-// Stripe Setup
-const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 
+
+// Stripe Setup   
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
   serverApi: {
@@ -20,6 +25,41 @@ const client = new MongoClient(uri, {
     deprecationErrors: true,
   },
 });
+
+
+const decoded = Buffer.from(process.env.FIREBASE_SERVICE_KEY, 'base64').toString('utf8')
+const serviceAccount = JSON.parse(decoded)
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+
+const verifyTOken = async (req,res,next)=>{
+  const authHeader = req.headers.authorization;
+  if(!authHeader || !authHeader.startsWith('Bearer ')){
+    return res.status(404).send({message:"UnAuthorize access"})
+  }
+
+  const token = authHeader.split(" ")[1]
+  try{
+    const decoded = await admin.auth().verifyIdToken(token)
+    req.decoded = decoded
+    console.log(decoded);
+    next()
+  }catch{
+    return res.status(404).send({message: "UnAuthorize access"})
+  }
+
+}
+
+const emailVerifay = (req,res,next)=>{
+  if(req.query.email !== req.decoded.email){
+    return res.status(404).send({message: "forbeden access"})
+  }
+  next()
+}
+
 
 async function run() {
   try {
@@ -84,7 +124,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/my-task/:email", async (req, res) => {
+    app.get("/my-task/:email", verifyTOken, async (req, res) => {
       const email = req.params.email;
       const query = { buyer: email };
       const result = await addTask.find(query).toArray();
