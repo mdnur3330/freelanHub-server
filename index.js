@@ -111,7 +111,8 @@ async function run() {
         coin: result?.coin,
         user: result?.name,
         img: result?.image,
-        email: result?.email
+        email: result?.email,
+        wallet:result?.wallet
       });
     });
 
@@ -131,6 +132,14 @@ async function run() {
       res.send(result);
     });
 
+
+    app.get("/my-submissoin/:email", verifyTOken, async (req, res) => {
+      const email = req.params.email;
+      const query = { worker_email: email };
+      const result = await submitetedTask.find(query).toArray();
+      res.send(result);
+    });
+
     app.get("/task-list-worker", async (req, res) => {
       const result = await addTask.find({ worker: { $gt: 0 } }).toArray();
       res.send(result);
@@ -141,6 +150,55 @@ async function run() {
       const result = await addTask.findOne({ _id: new ObjectId(id) });
       res.send(result);
     });
+
+
+
+  //  Buyer will see his total task Count  get route
+
+app.get('/buyer-stats',verifyTOken,async(req,res)=>{
+   const email =  req.decoded.email;
+
+   const task = await addTask.find({buyer:email}).toArray()
+
+   const totalTasks = task.length
+   const pendingWorkers = task.reduce((sum, task) => sum + task.worker, 0)
+
+   const totalPaid = task.reduce(
+    (sum, task) => sum + (task.worker * task.amount) , 0
+   )
+
+   res.send({
+    totalTasks,
+    totalPaid,
+    pendingWorkers,
+   })
+})
+
+
+
+ //  worker will see his total task submisson pending or approved Count  get route
+
+app.get('/worker-stats',verifyTOken,async(req,res)=>{
+   const email =  req.decoded.email;
+   const allTask = await submitetedTask.countDocuments({worker_email:email})
+   const pendingTask = await submitetedTask.countDocuments({worker_email:email,status:"pending"})
+
+  const approvedSubmissions = await submitetedTask.find({worker_email:email,status:"approved"}).toArray()
+
+   const totalEarning  = approvedSubmissions.reduce((sum,task)=>{
+    return sum + (task.payable_amount || 0)
+   },0);
+
+   res.send({
+    allTask,
+    pendingTask,
+    totalEarning,
+   })
+})
+
+
+
+
 
     app.get("/user-details/:email", async (req, res) => {
       const { email } = req.params;
@@ -157,7 +215,7 @@ async function run() {
           .status(400)
           .send({ error: "Email, role, and status are required" });
       }
-      const field = role === "worker" ? "worker_email" : "buyer_email";
+      const field = role === "Worker" ? "worker_email" : "buyer_email";
       const query = {
         [field]: email,
         status: status,
@@ -205,6 +263,8 @@ async function run() {
       }
     });
 
+    
+
     app.post("/add-task", async (req, res) => {
       const data = req.body;
       const { buyer, total } = req.body;
@@ -223,11 +283,21 @@ async function run() {
       }
     });
 
-    // Create Payment withdraw post route
-    app.post('/withdraw',async(req,res)=>{
+
+    // Create Payment withdraw request post route
+    app.post('/withdraw/:email',async(req,res)=>{
+      const {email} = req.params;
+      const query = {email: email}
       const withdrawData = req.body;
       const result = await withdrawCollection.insertOne(withdrawData);
-      res.send(result)
+      
+      if(result.insertedId){
+        const coin = withdrawData.withdrawalCoin;
+        const updateCoin = await userData.updateOne(query,{$inc:{coin: -coin}})
+        res.send({update: updateCoin,
+          post: result
+        })
+      }
     })
     
 
@@ -272,9 +342,12 @@ async function run() {
     });
 
 
+
+    //  create withdraw approve route 
+
     app.patch('/withdraw-status/:id',async(req,res)=>{
       const {id} = req.params;
-      const {status,email, coin, amount} = req.body
+      const {status,email, amount} = req.body
       console.log(id);
       const query = {_id: new ObjectId(id)}
       const result = await withdrawCollection.updateOne(query,{$set:{status: status}})
@@ -282,7 +355,7 @@ async function run() {
       if(result.modifiedCount > 0){
         const query = {email: email}
         const updateDoc = {
-          $inc:{coin: - coin, wallet: amount } 
+          $inc:{wallet: amount } 
         }
         const result = await userData.updateOne(query, updateDoc)
         res.send(result)
@@ -305,35 +378,44 @@ async function run() {
         };
         const updateWorkerCoin = await userData.updateOne({
           email: worker_email,
-        });
+        },updateDoc);
         console.log("worker email er jonno abedon", worker_email);
       }
       res.send(result);
     });
+
+
+
+//  after delete ro remove task coin will refand to buyer
 
     app.delete("/submission-reject/:id", async (req, res) => {
       const { id } = req.params;
       const submissionTask = await submitetedTask.findOne({
         _id: new ObjectId(id),
       });
-      console.log(submissionTask);
+  
 
       if (!submissionTask) {
         return res
           .status(400)
           .send({ error: "taskId is required in request body" });
       }
-      const taskId = submissionTask?.taskId;
+      const {taskId,required_workers_left,payable_amount,buyer_email} = submissionTask
       const resultWorker = await addTask.updateOne(
         { _id: new ObjectId(taskId) },
         { $inc: { worker: 1 } }
       );
+
+        const coin = required_workers_left * payable_amount;
+      const buyerCoinIncr = await userData.updateOne({email:buyer_email},{$inc:{coin: coin}})
 
       const rejectWorker = await submitetedTask.deleteOne({
         _id: new ObjectId(id),
       });
       res.send({ update: resultWorker, delete: rejectWorker });
     });
+
+
 
 
 
