@@ -72,6 +72,8 @@ async function run() {
     const submitetedTask = db.collection("submitetedTask");
     const paymentCollection = db.collection("payments");
     const withdrawCollection = db.collection("withdraw");
+    const notificationCollection = db.collection("notifications");
+
 
 
     app.get('/get-all-user',async(req,res)=>{
@@ -151,8 +153,6 @@ async function run() {
       .skip(skip)
       .limit(limit)
       .toArray();
-
-
        const total = await submitetedTask.countDocuments(query);
 
     res.send({
@@ -286,6 +286,16 @@ app.get("/admin-stats", async (req, res) => {
           { _id: new ObjectId(id) },
           { $inc: { worker: -1 } }
         );
+
+
+        await notificationCollection.insertOne({
+       toEmail: task.buyer_email,
+       message: `${task.worker_name} submitted task: "${task.task_title}"`,
+      actionRoute: "/dashboard/buyer-home",
+      time: new Date()
+      });
+
+
         return res.send({
           insertedId: insertResult.insertedId,
           updatedCount: updateResult.modifiedCount,
@@ -399,6 +409,13 @@ app.get("/admin-stats", async (req, res) => {
           $inc:{wallet: amount } 
         }
         const result = await userData.updateOne(query, updateDoc)
+        await notificationCollection.insertOne({
+  toEmail: email,
+  message: `Your withdrawal of $${amount} has been ${status}.`,
+  actionRoute: "/dashboard/worker-home",
+  time: new Date()
+});
+
         res.send(result)
       }
     })
@@ -406,12 +423,12 @@ app.get("/admin-stats", async (req, res) => {
     app.patch("/update-submission-status/:id", async (req, res) => {
       const { id } = req.params;
       const query = { _id: new ObjectId(id) };
-      const status = req.body.status;
+      const {status,buyer} = req.body
       const result = await submitetedTask.updateOne(query, {
         $set: { status: status },
       });
       if (result.acknowledged) {
-        const { worker_email, payable_amount } = await submitetedTask.findOne(
+        const { worker_email, payable_amount ,task_title } = await submitetedTask.findOne(
           query
         );
         const updateDoc = {
@@ -420,7 +437,16 @@ app.get("/admin-stats", async (req, res) => {
         const updateWorkerCoin = await userData.updateOne({
           email: worker_email,
         },updateDoc);
-        console.log("worker email er jonno abedon", worker_email);
+
+
+        await notificationCollection.insertOne({
+  toEmail: worker_email,
+  message: `You have earned ${payable_amount} from ${buyer} for completing "${task_title}"`,
+  actionRoute: "/dashboard/worker-home",
+  time: new Date()
+});
+
+       
       }
       res.send(result);
     });
@@ -441,7 +467,7 @@ app.get("/admin-stats", async (req, res) => {
           .status(400)
           .send({ error: "taskId is required in request body" });
       }
-      const {taskId,required_workers_left,payable_amount,buyer_email} = submissionTask
+      const {taskId,required_workers_left,payable_amount,buyer_email, worker_email,task_title} = submissionTask
       const resultWorker = await addTask.updateOne(
         { _id: new ObjectId(taskId) },
         { $inc: { worker: 1 } }
@@ -453,6 +479,16 @@ app.get("/admin-stats", async (req, res) => {
       const rejectWorker = await submitetedTask.deleteOne({
         _id: new ObjectId(id),
       });
+
+      await notificationCollection.insertOne({
+  toEmail: worker_email,
+  message: `Your submission for "${task_title}" was rejected.`,
+  actionRoute: "/dashboard/worker-home",
+  time: new Date()
+});
+
+
+
       res.send({ update: resultWorker, delete: rejectWorker });
     });
 
@@ -465,6 +501,24 @@ app.get("/admin-stats", async (req, res) => {
         const result = await userData.deleteOne({_id: new ObjectId(id)})
         console.log(result);
     })
+
+
+    app.get('/notifications/:email', async (req, res) => {
+  const { email } = req.params;
+  const result = await notificationCollection.find({ toEmail: email }).sort({ time: -1 }).toArray();
+  res.send(result);
+});
+
+app.delete('/notifications/:id', async (req, res) => {
+  const result = await notificationCollection.deleteOne({ _id: new ObjectId(req.params.id) });
+  res.send(result);
+});
+
+app.delete('/notifications/clear/:email', async (req, res) => {
+  const result = await notificationCollection.deleteMany({ toEmail: req.params.email });
+  res.send(result);
+});
+
 
     app.delete("/delete-task/:id", async (req, res) => {
       const id = req.params.id;
@@ -509,3 +563,6 @@ app.get("/", (req, res) => {
 app.listen(PORT, (req, res) => {
   console.log("TaskBazaar server is runnig");
 });
+
+
+
