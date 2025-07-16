@@ -116,6 +116,12 @@ async function run() {
       });
     });
 
+
+    app.get('/all-task',async(req,res)=>{
+      const result = await addTask.find().toArray()
+      res.send(result)
+    })
+
     app.get("/payment-history/:email", async (req, res) => {
       const email = req.params.email;
       const result = await paymentCollection
@@ -135,10 +141,28 @@ async function run() {
 
     app.get("/my-submissoin/:email", verifyTOken, async (req, res) => {
       const email = req.params.email;
+      const page = parseInt(req.query.page) || 0; 
+      const limit = parseInt(req.query.limit)
+       const skip = page * limit;
       const query = { worker_email: email };
-      const result = await submitetedTask.find(query).toArray();
-      res.send(result);
+
+      const result = await submitetedTask
+      .find(query)
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+
+
+       const total = await submitetedTask.countDocuments(query);
+
+    res.send({
+    totalTasks: total,
+    tasks: result,
+  });
     });
+
+   
+
 
     app.get("/task-list-worker", async (req, res) => {
       const result = await addTask.find({ worker: { $gt: 0 } }).toArray();
@@ -199,6 +223,18 @@ app.get('/worker-stats',verifyTOken,async(req,res)=>{
 
 
 
+// admin will see total buyer and werker  get route
+app.get("/admin-stats", async (req, res) => {
+      const users = await userData.find().toArray()
+      const totalWorker = await userData.countDocuments({ role: "Worker" });
+      const totalBuyer = await userData.countDocuments({ role: "Buyer" });
+      const totalCoin = users.reduce((sum, user) => sum + (user.coin || 0),0)
+      const payments = await paymentCollection.find().toArray()
+      const totalPayments = payments.reduce((sum, pay) => sum + (pay.price|| 0),0)
+      res.send({ totalBuyer, totalWorker, totalCoin, totalPayments});
+    });
+
+
 
     app.get("/user-details/:email", async (req, res) => {
       const { email } = req.params;
@@ -233,11 +269,7 @@ app.get('/worker-stats',verifyTOken,async(req,res)=>{
     })
 
 
-    app.get("/admin-overview", async (req, res) => {
-      const totalWorker = await userData.countDocuments({ role: "Worker" });
-      const totalBuyer = await userData.countDocuments({ role: "Buyer" });
-      res.send({ totalBuyer, totalWorker });
-    });
+    
 
     app.post("/user-data", async (req, res) => {
       const user = req.body;
@@ -340,6 +372,15 @@ app.get('/worker-stats',verifyTOken,async(req,res)=>{
       );
       res.send(result);
     });
+
+
+
+    app.put('/update-role/:id',async(req,res)=>{
+      const id = req.params.id
+      const {value} = req.body
+      const updateDoc = await userData.updateOne({_id: new ObjectId(id)},{$set:{role:value}})
+      res.send(updateDoc)
+    })
 
 
 
